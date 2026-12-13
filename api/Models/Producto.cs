@@ -4,11 +4,12 @@ public class Producto
 {
     
   
-     public int Id { get; private set; }
+    public int Id { get; private set; }
     public string Nombre { get; private set; } = string.Empty;
     public decimal Precio { get; private set; }
     public int Stock { get; private set; }
     public int CategoriaId { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
 
     public Categoria? Categoria { get; private set; }     // ← navegación: su categoría
     public List<Etiqueta> Etiquetas { get; private set; } = [];   // ← sus muchas etiquetas

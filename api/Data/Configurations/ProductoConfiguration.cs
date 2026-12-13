@@ -23,6 +23,8 @@ public class ProductoConfiguration : IEntityTypeConfiguration<Producto>
         builder.Property(p => p.Precio)
                .HasPrecision(18, 2);
 
+        builder.Property(p => p.RowVersion).IsRowVersion();
+
         builder.HasOne(p => p.Categoria)          // un producto tiene UNA categoría
                .WithMany(c => c.Productos)        // una categoría tiene MUCHOS productos
                .HasForeignKey(p => p.CategoriaId) // unidos por esta columna

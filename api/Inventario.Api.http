@@ -2,49 +2,54 @@
 @productos = {{baseUrl}}/api/productos
 @categorias = {{baseUrl}}/api/categoria
 
-# Los datos viven en memoria: al reiniciar la API vuelven los datos iniciales.
-#   Categorías: 1 Periféricos · 2 Pantallas
-#   Productos:  1 Mouse (cat 1, stock 10) · 2 Teclado (cat 1, stock 5) · 3 Monitor (cat 2, stock 3)
+# Ahora los datos viven en SQL Server (InventarioApiDb): NO se borran al reiniciar la API.
+#   Categorías iniciales (HasData): 1 Periféricos · 2 Pantallas · 3 Audio
+# Para que el archivo se pueda correr varias veces, la categoría y el producto de prueba
+# se crean con {{$timestamp}} en el nombre, y sus Ids se toman de la respuesta (# @name).
 # Corre las peticiones EN ORDEN, de arriba hacia abajo: algunas dependen de las anteriores.
-# Si renombras el controller a CategoriasController, cambia @categorias a /api/categorias.
+# Las marcadas con ⚠️ fallan con el código actual: deben pasar cuando corrijas lo de la revisión.
 
 
 ###############################################################
 # CATEGORÍAS: CONSULTAR
 ###############################################################
 
-### Listar todas → 200 (Periféricos y Pantallas)
+### Listar todas → 200 (al menos Periféricos, Pantallas y Audio)
 GET {{categorias}}
 
 ### Obtener por Id (existe) → 200
 GET {{categorias}}/1
 
 ### Obtener por Id (no existe) → 404
-GET {{categorias}}/99
+GET {{categorias}}/99999
 
-### Productos de una categoría → 200 (Mouse y Teclado)
+### Productos de una categoría → 200
 GET {{categorias}}/1/productos
 
-### Productos de una categoría que no existe → 404
-GET {{categorias}}/99/productos
+### ⚠️ Productos de una categoría que no existe → 404 (hoy responde 200 con [])
+GET {{categorias}}/99999/productos
 
 
 ###############################################################
 # CATEGORÍAS: CREAR
 ###############################################################
 
-### Crear categoría → 201 + header Location (queda con Id 3)
+### Crear categoría → 201 + header Location (su Id se guarda para las siguientes)
+# @name crearCategoria
 POST {{categorias}}
 Content-Type: application/json
 
 {
-  "nombre": "Accesorios"
+  "nombre": "Pruebas {{$timestamp}}"
 }
 
-### Productos de una categoría que existe pero está vacía → 200 con lista vacía
-GET {{categorias}}/3/productos
+### La categoría recién creada → 200
+GET {{categorias}}/{{crearCategoria.response.body.$.id}}
 
-### Nombre repetido, igual → 400
+### Productos de la categoría nueva, todavía vacía → 200 con []
+GET {{categorias}}/{{crearCategoria.response.body.$.id}}/productos
+
+### Nombre repetido (ya existe por el HasData) → 400
 POST {{categorias}}
 Content-Type: application/json
 
@@ -52,7 +57,7 @@ Content-Type: application/json
   "nombre": "Pantallas"
 }
 
-### Nombre repetido, con otras mayúsculas → 400
+### Nombre repetido con otras mayúsculas → 400 (SQL Server compara sin importar mayúsculas)
 POST {{categorias}}
 Content-Type: application/json
 
@@ -81,19 +86,19 @@ Content-Type: application/json
 # CATEGORÍAS: RENOMBRAR
 ###############################################################
 
-### Renombrar → 204
-PUT {{categorias}}/3
+### Renombrar la categoría nueva → 204
+PUT {{categorias}}/{{crearCategoria.response.body.$.id}}
 Content-Type: application/json
 
 {
-  "nombre": "Accesorios PC"
+  "nombre": "Renombrada {{$timestamp}}"
 }
 
-### Verificar el nuevo nombre → 200 con "Accesorios PC"
-GET {{categorias}}/3
+### Verificar el nuevo nombre → 200
+GET {{categorias}}/{{crearCategoria.response.body.$.id}}
 
 ### Renombrar una que no existe → 404
-PUT {{categorias}}/99
+PUT {{categorias}}/99999
 Content-Type: application/json
 
 {
@@ -101,68 +106,51 @@ Content-Type: application/json
 }
 
 ### Renombrar con nombre vacío → 400 (validación del DTO)
-PUT {{categorias}}/3
+PUT {{categorias}}/{{crearCategoria.response.body.$.id}}
 Content-Type: application/json
 
 {
   "nombre": ""
 }
 
+### ⚠️ Renombrar con un nombre que ya usa OTRA categoría → 409 (hoy: 500 por el índice único)
+PUT {{categorias}}/{{crearCategoria.response.body.$.id}}
+Content-Type: application/json
 
-###############################################################
-# PRODUCTOS: CONSULTAR Y BUSCAR
-###############################################################
-
-### Listar todos → 200 (cada producto trae categoriaId y tieneStock)
-GET {{productos}}
-
-### Obtener por Id (existe) → 200
-GET {{productos}}/1
-
-### Obtener por Id (no existe) → 404
-GET {{productos}}/99
-
-### Buscar por nombre (sin importar mayúsculas) → 200
-GET {{productos}}/buscar?nombre=TECLA
-
-### Buscar sin coincidencias → 200 con lista vacía
-GET {{productos}}/buscar?nombre=impresora
-
-### Buscar sin el parámetro nombre → 400
-GET {{productos}}/buscar
-
-### Stock bajo (umbral del appsettings) → 200
-GET {{productos}}/stock-bajo
+{
+  "nombre": "Pantallas"
+}
 
 
 ###############################################################
 # PRODUCTOS: CREAR
 ###############################################################
 
-### Crear producto en una categoría que existe → 201 + header Location
+### Crear producto en la categoría nueva → 201 (su Id se guarda para las siguientes)
+# @name crearProducto
 POST {{productos}}
 Content-Type: application/json
 
 {
-  "nombre": "Audífonos",
+  "nombre": "Producto prueba {{$timestamp}}",
   "precio": 80000,
-  "stock": 7,
-  "CategoriaId": 1
+  "stock": 5,
+  "categoria": {{crearCategoria.response.body.$.id}}
 }
+
+### Ahora la categoría nueva tiene 1 producto → 200
+GET {{categorias}}/{{crearCategoria.response.body.$.id}}/productos
 
 ### Crear con el precio mínimo permitido (0,01) → 201
 POST {{productos}}
 Content-Type: application/json
 
 {
-  "nombre": "Sticker",
+  "nombre": "Sticker {{$timestamp}}",
   "precio": 0.01,
   "stock": 100,
-  "CategoriaId": 2
+  "categoria": 2
 }
-
-### Ahora la categoría 1 tiene 3 productos → 200 (Mouse, Teclado, Audífonos)
-GET {{categorias}}/1/productos
 
 ### Categoría que no existe → 400
 POST {{productos}}
@@ -172,7 +160,7 @@ Content-Type: application/json
   "nombre": "Huérfano",
   "precio": 5000,
   "stock": 1,
-  "CategoriaId": 99
+  "categoria": 99999
 }
 
 ### Categoría en 0 → 400 (Range del DTO)
@@ -183,8 +171,34 @@ Content-Type: application/json
   "nombre": "Sin categoría",
   "precio": 5000,
   "stock": 1,
-  "CategoriaId": 0
+  "categoria": 0
 }
+
+
+###############################################################
+# PRODUCTOS: CONSULTAR Y BUSCAR
+###############################################################
+
+### Listar todos → 200
+GET {{productos}}
+
+### El producto recién creado → 200
+GET {{productos}}/{{crearProducto.response.body.$.id}}
+
+### Obtener por Id (no existe) → 404
+GET {{productos}}/99999
+
+### Buscar por nombre, sin importar mayúsculas → 200 (incluye los "Producto prueba")
+GET {{productos}}/buscar?nombre=PRUEBA
+
+### Buscar sin coincidencias → 200 con []
+GET {{productos}}/buscar?nombre=impresora-que-no-existe
+
+### Buscar sin el parámetro nombre → 400
+GET {{productos}}/buscar
+
+### Stock bajo (umbral del appsettings) → 200
+GET {{productos}}/stock-bajo
 
 
 ###############################################################
@@ -199,7 +213,7 @@ Content-Type: application/json
   "nombre": "Producto malo",
   "precio": -100,
   "stock": 1,
-  "CategoriaId": 1
+  "categoria": 1
 }
 
 ### Precio en cero → 400
@@ -210,7 +224,7 @@ Content-Type: application/json
   "nombre": "Gratis",
   "precio": 0,
   "stock": 1,
-  "CategoriaId": 1
+  "categoria": 1
 }
 
 ### Nombre vacío → 400
@@ -221,7 +235,7 @@ Content-Type: application/json
   "nombre": "",
   "precio": 5000,
   "stock": 1,
-  "CategoriaId": 1
+  "categoria": 1
 }
 
 ### Varios errores a la vez → 400 con un error por campo
@@ -232,24 +246,27 @@ Content-Type: application/json
   "nombre": "",
   "precio": -1,
   "stock": -1,
-  "CategoriaId": 0
+  "categoria": 0
 }
 
 
 ###############################################################
-# PRODUCTOS: DESCONTAR STOCK
+# PRODUCTOS: DESCONTAR STOCK (ahora se guarda en la base)
 ###############################################################
 
-### Descontar stock válido → 200 con el producto actualizado
-POST {{productos}}/1/descontar-stock
+### Descontar 2 → 200, stock 5 → 3
+POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
 Content-Type: application/json
 
 {
   "cantidad": 2
 }
 
+### Verificar que el cambio quedó en la base → 200 con stock 3
+GET {{productos}}/{{crearProducto.response.body.$.id}}
+
 ### Descontar más de lo que hay → 409 (GlobalExceptionHandler)
-POST {{productos}}/3/descontar-stock
+POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
 Content-Type: application/json
 
 {
@@ -257,7 +274,7 @@ Content-Type: application/json
 }
 
 ### Descontar todo el stock → 200 con tieneStock en false (y LogWarning en la terminal)
-POST {{productos}}/3/descontar-stock
+POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
 Content-Type: application/json
 
 {
@@ -265,7 +282,7 @@ Content-Type: application/json
 }
 
 ### Cantidad en cero → 400 (validación del DTO)
-POST {{productos}}/1/descontar-stock
+POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
 Content-Type: application/json
 
 {
@@ -273,7 +290,7 @@ Content-Type: application/json
 }
 
 ### Producto que no existe → 404
-POST {{productos}}/99/descontar-stock
+POST {{productos}}/99999/descontar-stock
 Content-Type: application/json
 
 {
@@ -286,16 +303,28 @@ Content-Type: application/json
 ###############################################################
 
 ### Eliminar una categoría con productos → 409
-DELETE {{categorias}}/2
+DELETE {{categorias}}/{{crearCategoria.response.body.$.id}}
 
-### Eliminar una categoría vacía (Accesorios PC) → 204
-DELETE {{categorias}}/3
-
-### Eliminar la misma otra vez → 404
-DELETE {{categorias}}/3
-
-### Eliminar producto → 204
-DELETE {{productos}}/2
+### Eliminar el producto de prueba → 204
+DELETE {{productos}}/{{crearProducto.response.body.$.id}}
 
 ### Eliminar el mismo producto otra vez → 404
-DELETE {{productos}}/2
+DELETE {{productos}}/{{crearProducto.response.body.$.id}}
+
+### ⚠️ Eliminar la categoría, ahora vacía → 204 (hoy responde 409)
+DELETE {{categorias}}/{{crearCategoria.response.body.$.id}}
+
+### ⚠️ Eliminar la misma categoría otra vez → 404 (hoy responde 409)
+DELETE {{categorias}}/{{crearCategoria.response.body.$.id}}
+
+### Estados del change tracker
+GET {{baseUrl}}/api/pruebas-ef/estados/2
+
+### Transacción que funciona → 200
+POST {{baseUrl}}/api/pruebas-ef/transaccion?fallar=false
+
+### Transacción que falla → error, y la categoría NO queda
+POST {{baseUrl}}/api/pruebas-ef/transaccion?fallar=true
+
+### Dos vendedores al mismo tiempo: sin RowVersion → 200 (pero mira el stock); con RowVersion → 409
+POST {{baseUrl}}/api/pruebas-ef/concurrencia/2

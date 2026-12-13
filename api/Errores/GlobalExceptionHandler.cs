@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.EntityFrameworkCore; 
 using Microsoft.AspNetCore.Mvc;
 using Inventario.Api.Models;
 
@@ -15,6 +16,7 @@ public class GlobalExceptionHandler(
         var (status, titulo) = exception switch
         {
             StockInsuficienteException => (StatusCodes.Status409Conflict, "Stock insuficiente"),
+            DbUpdateConcurrencyException   => (StatusCodes.Status409Conflict, "Conflicto de concurrencia"),
             ArgumentException          => (StatusCodes.Status400BadRequest, "Solicitud inválida"),
             _                          => (StatusCodes.Status500InternalServerError, "Error interno del servidor")
         };
@@ -34,7 +36,9 @@ public class GlobalExceptionHandler(
                 Title = titulo,
                 // En un 500 NO mostramos el mensaje real: podría revelar detalles internos
                 Detail = status == StatusCodes.Status500InternalServerError
-                    ? "Ocurrió un error inesperado."
+                ? "Ocurrió un error inesperado."
+                : exception is DbUpdateConcurrencyException
+                    ? "Otro usuario modificó este registro. Recarga e intenta de nuevo."
                     : exception.Message
             }
         });
