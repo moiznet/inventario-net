@@ -89,7 +89,7 @@ public class PruebasEfController(AppDbContext db) : ControllerBase
         }
         catch
         {
-            await transaccion.RollbackAsync(ct);    // ❌ ninguno queda, ni siquiera la categoría
+            await transaccion.RollbackAsync(CancellationToken.None);    // CancellationToken.None: si el cliente se desconectó, ct ya está cancelado,  y el rollback no debe cancelarse
             throw;                                  // el GlobalExceptionHandler responde
         }
     }
