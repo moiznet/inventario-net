@@ -328,3 +328,12 @@ POST {{baseUrl}}/api/pruebas-ef/transaccion?fallar=true
 
 ### Dos vendedores al mismo tiempo: sin RowVersion → 200 (pero mira el stock); con RowVersion → 409
 POST {{baseUrl}}/api/pruebas-ef/concurrencia/2
+
+### Reporte con LINQ
+GET {{baseUrl}}/api/pruebas-ef/reporte/linq?minimo=1
+
+### Reporte con SQL crudo en EF Core
+GET {{baseUrl}}/api/pruebas-ef/reporte/sql?minimo=1
+
+### Reporte con Dapper
+GET {{baseUrl}}/api/pruebas-ef/reporte/dapper?minimo=1

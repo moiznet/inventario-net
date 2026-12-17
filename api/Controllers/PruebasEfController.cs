@@ -2,6 +2,8 @@ using Inventario.Api.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Inventario.Api.Models;
+using Inventario.Api.Dtos;
+using Dapper;  
 
 namespace Inventario.Api.Controllers;
 
@@ -115,8 +117,65 @@ public class PruebasEfController(AppDbContext db) : ControllerBase
         return Ok(new { stockSegunA = productoA.Stock });
     }
 
+    [HttpGet("reporte/linq")]
+    public async Task<IActionResult> ReporteLinq(int minimo, CancellationToken ct)
+    {
+        var reporte = await db.Categorias
+            .Select(c => new ReporteCategoria
+            {
+                CategoriaId = c.Id,
+                Categoria = c.Nombre,
+                Productos = c.Productos.Count(),
+                ValorInventario = c.Productos.Sum(p => p.Precio * p.Stock)
+            })
+            .Where(r => r.Productos >= minimo)
+            .OrderByDescending(r => r.ValorInventario)
+            .ToListAsync(ct);
+
+        return Ok(reporte);
+    }
+
+    [HttpGet("reporte/sql")]
+    public async Task<IActionResult> ReporteSql(int minimo, CancellationToken ct)
+    {
+        var reporte = await db.Database.SqlQuery<ReporteCategoria>($"""
+            SELECT c.Id AS CategoriaId, c.Nombre AS Categoria,
+                COUNT(p.Id) AS Productos,
+                ISNULL(SUM(p.Precio * p.Stock), 0) AS ValorInventario
+            FROM Categorias c
+            LEFT JOIN Productos p ON p.CategoriaId = c.Id
+            GROUP BY c.Id, c.Nombre
+            HAVING COUNT(p.Id) >= {minimo}
+            """)
+            .OrderByDescending(r => r.ValorInventario)
+            .ToListAsync(ct);
+
+        return Ok(reporte);
+    }
+
+    [HttpGet("reporte/dapper")]
+    public async Task<IActionResult> ReporteDapper(int minimo, CancellationToken ct)
+    {
+        const string sql = """
+            SELECT c.Id AS CategoriaId, c.Nombre AS Categoria,
+                COUNT(p.Id) AS Productos,
+                ISNULL(SUM(p.Precio * p.Stock), 0) AS ValorInventario
+            FROM Categorias c
+            LEFT JOIN Productos p ON p.CategoriaId = c.Id
+            GROUP BY c.Id, c.Nombre
+            HAVING COUNT(p.Id) >= @Minimo
+            ORDER BY ValorInventario DESC
+            """;
+
+        var conexion = db.Database.GetDbConnection();   // la misma conexión de EF Core
+        var reporte = await conexion.QueryAsync<ReporteCategoria>(
+            new CommandDefinition(sql, new { Minimo = minimo }, cancellationToken: ct));
+
+        return Ok(reporte);
+    }
+
     
 }
-       
+        
 
  
