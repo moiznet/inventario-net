@@ -1,6 +1,5 @@
 namespace Inventario.Api.Models;
 
-using Api.Models;
 
 public class Cliente
 {

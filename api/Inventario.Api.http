@@ -337,3 +337,89 @@ GET {{baseUrl}}/api/pruebas-ef/reporte/sql?minimo=1
 
 ### Reporte con Dapper
 GET {{baseUrl}}/api/pruebas-ef/reporte/dapper?minimo=1
+
+
+###############################################################
+# PEDIDOS
+###############################################################
+
+### Producto A para pedidos (stock 10)
+# @name productoA
+POST {{productos}}
+Content-Type: application/json
+
+{ "nombre": "Pedido-A {{$timestamp}}", "precio": 50000, "stock": 10, "categoria": 1 }
+
+### Producto B para pedidos (stock 3)
+# @name productoB
+POST {{productos}}
+Content-Type: application/json
+
+{ "nombre": "Pedido-B {{$timestamp}}", "precio": 120000, "stock": 3, "categoria": 1 }
+
+### Crear pedido: 2 de A + 1 de B → 201, total 220.000
+# @name crearPedido
+POST {{baseUrl}}/api/pedidos
+Content-Type: application/json
+
+{
+  "clienteId": 1,
+  "lineas": [
+    { "productoId": {{productoA.response.body.$.id}}, "cantidad": 2 },
+    { "productoId": {{productoB.response.body.$.id}}, "cantidad": 1 }
+  ]
+}
+
+### Ver el pedido → 200, con cliente, líneas y total
+GET {{baseUrl}}/api/pedidos/{{crearPedido.response.body.$.id}}
+
+### El stock bajó: A quedó en 8
+GET {{productos}}/{{productoA.response.body.$.id}}
+
+### ⭐ ATOMICIDAD: 1 de A (sí hay) + 50 de B (no hay) → 409
+POST {{baseUrl}}/api/pedidos
+Content-Type: application/json
+
+{
+  "clienteId": 1,
+  "lineas": [
+    { "productoId": {{productoA.response.body.$.id}}, "cantidad": 1 },
+    { "productoId": {{productoB.response.body.$.id}}, "cantidad": 50 }
+  ]
+}
+
+### ⭐ ¿Y el stock de A? Debe SEGUIR en 8
+GET {{productos}}/{{productoA.response.body.$.id}}
+
+### Cliente que no existe → 400
+POST {{baseUrl}}/api/pedidos
+Content-Type: application/json
+
+{ "clienteId": 99999, "lineas": [ { "productoId": {{productoA.response.body.$.id}}, "cantidad": 1 } ] }
+
+### Producto que no existe → 400
+POST {{baseUrl}}/api/pedidos
+Content-Type: application/json
+
+{ "clienteId": 1, "lineas": [ { "productoId": 99999, "cantidad": 1 } ] }
+
+### Sin líneas → 400 (validación del DTO)
+POST {{baseUrl}}/api/pedidos
+Content-Type: application/json
+
+{ "clienteId": 1, "lineas": [] }
+
+### Cantidad en 0 en una línea → 400 (validación del DTO)
+POST {{baseUrl}}/api/pedidos
+Content-Type: application/json
+
+{ "clienteId": 1, "lineas": [ { "productoId": {{productoA.response.body.$.id}}, "cantidad": 0 } ] }
+
+### Intentar mandar un precio → se IGNORA: el pedido usa el precio de la base
+POST {{baseUrl}}/api/pedidos
+Content-Type: application/json
+
+{ "clienteId": 2, "lineas": [ { "productoId": {{productoA.response.body.$.id}}, "cantidad": 1, "precio": 1 } ] }
+
+### Pedido que no existe → 404
+GET {{baseUrl}}/api/pedidos/99999

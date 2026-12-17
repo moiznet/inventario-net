@@ -25,6 +25,7 @@ builder.Services.AddOptions<InventarioOptions>()                       // ← pa
     
 builder.Services.AddScoped<IProductoService, ProductoServices>();   // scope por que usan dbcontext
 builder.Services.AddScoped<ICategoriaService, CategoriaServices>(); // scope por que usan dbcontext
+builder.Services.AddScoped<IPedidoService, PedidoService>();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("Default"))); // registro de DbContext con SQL Server
 
