@@ -423,3 +423,23 @@ Content-Type: application/json
 
 ### Pedido que no existe → 404
 GET {{baseUrl}}/api/pedidos/99999
+
+
+###############################################################
+# AUTH (pruebas)
+###############################################################
+
+### Pedir un token de Vendedor
+# @name tokenVendedor
+POST {{baseUrl}}/api/pruebas-auth/token?rol=Vendedor
+
+### Sin token → 401
+GET {{baseUrl}}/api/pruebas-auth/yo
+
+### Con token → 200 y los claims
+GET {{baseUrl}}/api/pruebas-auth/yo
+Authorization: Bearer {{tokenVendedor.response.body.$.token}}
+
+### Token alterado (pega el token y cambia UNA letra del payload) → 401
+GET {{baseUrl}}/api/pruebas-auth/yo
+Authorization: Bearer eyJhbGciOfJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJpbnZlbnRhcmlvLWFuZ3VsYXIiLCJpc3MiOiJpbnZlbnRhcmlvLWFwaSIsImV4cCI6MTc5NzgzMTkzNiwic3ViIjoiNyIsImVtYWlsIjoiYW5hQGNvcnJlby5jb20iLCJyb2xlIjoiVmVuZGVkb3IiLCJqdGkiOiI3YWFjNmQ3Yi1iZDYyLTRkMjctOGRmMS03NTViMDNlODg5N2QiLCJpYXQiOjE3OTc4MzAxMzYsIm5iZiI6MTc5NzgzMDEzNn0._E74BBo44zcLmJnaDSfWaeYIlKJjhOiJzQPrQLZ58Uc

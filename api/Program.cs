@@ -3,6 +3,10 @@ using Inventario.Api.Options;
 using Inventario.Api.Errores; 
 using Inventario.Api.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,11 +22,46 @@ builder.Services.AddOpenApi(o =>
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
+//options
 builder.Services.AddOptions<InventarioOptions>()                       // ← paréntesis VACÍOS
     .Bind(builder.Configuration.GetSection(InventarioOptions.Seccion)) // ← la sección va AQUÍ
     .ValidateDataAnnotations()
     .ValidateOnStart();          
-    
+
+builder.Services.AddOptions<JwtOptions>()
+    .BindConfiguration("Jwt")
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+//jwt and autentication
+
+var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()!;
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;   // deja los claims con sus nombres cortos: "sub", "role"
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwt.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),   // tolerancia de reloj (por defecto son 5 minutos)
+            RoleClaimType = "role",                 // para que [Authorize(Roles = ...)] lea este claim
+            NameClaimType = JwtRegisteredClaimNames.Email,
+        };
+    });
+
+
+builder.Services.AddAuthorization();
+builder.Services.AddScoped<ITokenService, TokenService>();
+
+
+
 builder.Services.AddScoped<IProductoService, ProductoServices>();   // scope por que usan dbcontext
 builder.Services.AddScoped<ICategoriaService, CategoriaServices>(); // scope por que usan dbcontext
 builder.Services.AddScoped<IPedidoService, PedidoService>();
@@ -46,6 +85,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi(); // epxone openapi para desarrollo
     app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "Inventario API"));
 }
+
 app.Use(async (context, next) =>
 {
     // ANTES: la petición va de entrada
@@ -58,9 +98,13 @@ app.Use(async (context, next) =>
     logger.LogInformation("{Method} {Path} → {StatusCode}  ({TiempoMs:F0} ms)",context.Request.Method, context.Request.Path,context.Response.StatusCode,ms);
     
 });
+
+
 app.UseHttpsRedirection();   // redirige solicitudes http a https
 
 app.UseAuthorization();     // revisa permisos se usa para jwt
+
+app.UseAuthorization();    // ¿puedes?
 
 app.MapControllers(); //conecta las rutas con os controllers
 
