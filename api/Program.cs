@@ -77,6 +77,19 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("Default"))); // registro de DbContext con SQL Server
 
 
+
+var origenes = builder.Configuration.GetSection("Cors:Origenes").Get<string[]>() ?? [];
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("Angular", policy => policy
+        .WithOrigins(origenes)          // SOLO estos orígenes
+        .AllowAnyHeader()               // Authorization, Content-Type...
+        .AllowAnyMethod());             // GET, POST, PUT, DELETE
+});
+
+
+
 var app = builder.Build();
 
 
@@ -110,7 +123,9 @@ app.Use(async (context, next) =>
 
 app.UseHttpsRedirection();   // redirige solicitudes http a https
 
-app.UseAuthorization();     // revisa permisos se usa para jwt
+app.UseCors("Angular"); 
+
+app.UseAuthentication();     // revisa permisos se usa para jwt
 
 app.UseAuthorization();    // ¿puedes?
 

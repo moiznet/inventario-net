@@ -473,3 +473,22 @@ GET {{baseUrl}}/api/pruebas-auth/crea-pedidos
 Authorization: Bearer {{tokenBodega.response.body.$.token}}
 
 
+###############################################################
+# CORS
+###############################################################
+
+### Preflight desde Angular → 204 con Access-Control-Allow-Origin
+OPTIONS {{baseUrl}}/api/pedidos
+Origin: http://localhost:4200
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: authorization, content-type
+
+### Preflight desde un origen NO permitido → sin headers de CORS
+OPTIONS {{baseUrl}}/api/pedidos
+Origin: https://pagina-mala.com
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: authorization, content-type
+
+### GET normal con Origin → la respuesta trae Access-Control-Allow-Origin
+GET {{productos}}
+Origin: http://localhost:4200
