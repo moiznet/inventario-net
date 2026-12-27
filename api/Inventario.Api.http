@@ -443,3 +443,33 @@ Authorization: Bearer {{tokenVendedor.response.body.$.token}}
 ### Token alterado (pega el token y cambia UNA letra del payload) → 401
 GET {{baseUrl}}/api/pruebas-auth/yo
 Authorization: Bearer eyJhbGciOfJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJpbnZlbnRhcmlvLWFuZ3VsYXIiLCJpc3MiOiJpbnZlbnRhcmlvLWFwaSIsImV4cCI6MTc5NzgzMTkzNiwic3ViIjoiNyIsImVtYWlsIjoiYW5hQGNvcnJlby5jb20iLCJyb2xlIjoiVmVuZGVkb3IiLCJqdGkiOiI3YWFjNmQ3Yi1iZDYyLTRkMjctOGRmMS03NTViMDNlODg5N2QiLCJpYXQiOjE3OTc4MzAxMzYsIm5iZiI6MTc5NzgzMDEzNn0._E74BBo44zcLmJnaDSfWaeYIlKJjhOiJzQPrQLZ58Uc
+
+
+### Token de Admin
+# @name tokenAdmin
+POST {{baseUrl}}/api/pruebas-auth/token?rol=Admin
+
+### Token de un rol sin permisos
+# @name tokenBodega
+POST {{baseUrl}}/api/pruebas-auth/token?rol=Bodega
+
+### solo-admin SIN token → 401
+GET {{baseUrl}}/api/pruebas-auth/solo-admin
+
+### solo-admin con Vendedor → 403
+GET {{baseUrl}}/api/pruebas-auth/solo-admin
+Authorization: Bearer {{tokenVendedor.response.body.$.token}}
+
+### solo-admin con Admin → 200
+GET {{baseUrl}}/api/pruebas-auth/solo-admin
+Authorization: Bearer {{tokenAdmin.response.body.$.token}}
+
+### crea-pedidos con Vendedor → 200
+GET {{baseUrl}}/api/pruebas-auth/crea-pedidos
+Authorization: Bearer {{tokenVendedor.response.body.$.token}}
+
+### crea-pedidos con Bodega → 403
+GET {{baseUrl}}/api/pruebas-auth/crea-pedidos
+Authorization: Bearer {{tokenBodega.response.body.$.token}}
+
+

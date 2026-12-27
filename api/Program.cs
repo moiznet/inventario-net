@@ -56,6 +56,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("GestionaProductos", p => p.RequireRole("Admin"));
+    options.AddPolicy("CreaPedidos",       p => p.RequireRole("Admin", "Vendedor"));
+    options.AddPolicy("CorreoCorporativo", p => p.RequireAssertion(ctx =>
+        ctx.User.FindFirst("email")?.Value.EndsWith("@inventario.com") == true));
+});
+
 
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<ITokenService, TokenService>();

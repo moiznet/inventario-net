@@ -20,4 +20,12 @@ public class PruebasAuthController(ITokenService tokenService) : ControllerBase
         esAdmin = User.IsInRole("Admin"),
         claims = User.Claims.Select(c => new { c.Type, c.Value }),
     });
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("solo-admin")]
+    public IActionResult SoloAdmin() => Ok("Hola, Admin");
+
+    [Authorize(Policy = "CreaPedidos")]
+    [HttpGet("crea-pedidos")]
+    public IActionResult CreaPedidos() => Ok($"Hola, {User.FindFirst("role")?.Value}: puedes crear pedidos");
 }
