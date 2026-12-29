@@ -492,3 +492,70 @@ Access-Control-Request-Headers: authorization, content-type
 ### GET normal con Origin → la respuesta trae Access-Control-Allow-Origin
 GET {{productos}}
 Origin: http://localhost:4200
+
+
+###############################################################
+# AUTH: registro y login
+###############################################################
+
+### Registrar un vendedor → 201, rol Vendedor
+POST {{baseUrl}}/api/auth/registro
+Content-Type: application/json
+
+{ "email": "vendedor{{$timestamp}}@correo.com", "password": "clave-segura-123" }
+
+### Registrar un vendedor fijo (la 2ª vez → 409)
+POST {{baseUrl}}/api/auth/registro
+Content-Type: application/json
+
+{ "email": "vendedor@correo.com", "password": "clave-segura-123" }
+
+### Intentar registrarse como Admin → se IGNORA el rol: sale Vendedor
+POST {{baseUrl}}/api/auth/registro
+Content-Type: application/json
+
+{ "email": "tramposo{{$timestamp}}@correo.com", "password": "clave-segura-123", "rol": "Admin" }
+
+### Contraseña corta → 400
+POST {{baseUrl}}/api/auth/registro
+Content-Type: application/json
+
+{ "email": "corta@correo.com", "password": "123" }
+
+### Login vendedor → 200 con token
+# @name loginVendedor
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "VENDEDOR@correo.com ", "password": "clave-segura-123" }
+
+### Login admin (el de user-secrets) → 200 con token
+# @name loginAdmin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "admin@inventario.com", "password": "123456" }
+
+### Contraseña incorrecta → 401
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "vendedor@correo.com", "password": "otra-clave" }
+
+### Email que no existe → 401 (el MISMO mensaje)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "nadie@correo.com", "password": "clave-segura-123" }
+
+### Con el token real del vendedor: /yo → sus claims
+GET {{baseUrl}}/api/pruebas-auth/yo
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### solo-admin con el vendedor → 403
+GET {{baseUrl}}/api/pruebas-auth/solo-admin
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### solo-admin con el admin → 200
+GET {{baseUrl}}/api/pruebas-auth/solo-admin
+Authorization: Bearer {{loginAdmin.response.body.$.token}}

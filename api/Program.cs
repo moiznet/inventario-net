@@ -2,11 +2,14 @@ using Inventario.Api.Services ;
 using Inventario.Api.Options;
 using Inventario.Api.Errores; 
 using Inventario.Api.Data;
+using Inventario.Api.Models;
 using Microsoft.EntityFrameworkCore;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
+
+using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -69,10 +72,13 @@ builder.Services.AddAuthorization();
 builder.Services.AddScoped<ITokenService, TokenService>();
 
 
-
 builder.Services.AddScoped<IProductoService, ProductoServices>();   // scope por que usan dbcontext
 builder.Services.AddScoped<ICategoriaService, CategoriaServices>(); // scope por que usan dbcontext
 builder.Services.AddScoped<IPedidoService, PedidoService>();
+
+builder.Services.AddScoped<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("Default"))); // registro de DbContext con SQL Server
 
@@ -91,6 +97,21 @@ builder.Services.AddCors(options =>
 
 
 var app = builder.Build();
+
+
+
+if (app.Environment.IsDevelopment())
+{
+    var adminEmail = app.Configuration["AdminInicial:Email"];
+    var adminPassword = app.Configuration["AdminInicial:Password"];
+
+    if (adminEmail is not null && adminPassword is not null)
+    {
+        using var scope = app.Services.CreateScope();
+        var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
+        await authService.RegistrarAsync(adminEmail, adminPassword, RolUsuario.Admin);   // si ya existe, no hace nada
+    }
+}
 
 
 // ── FASE 2: configurar el pipeline (middleware) ──
@@ -126,7 +147,7 @@ app.UseHttpsRedirection();   // redirige solicitudes http a https
 app.UseCors("Angular"); 
 
 app.UseAuthentication();   // ¿quién eres? lee y valida el JWT, y llena HttpContext.User
-app.UseAuthorization();    // ¿puedes? revisa [Authorize], roles y policies
+app.UseAuthorization();    // ¿puedes? revisa [Authorize], roles y policies-
 
 app.MapControllers(); //conecta las rutas con os controllers
 
