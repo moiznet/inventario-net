@@ -147,7 +147,7 @@ app.UseHttpsRedirection();   // redirige solicitudes http a https
 app.UseCors("Angular"); 
 
 app.UseAuthentication();   // ¿quién eres? lee y valida el JWT, y llena HttpContext.User
-app.UseAuthorization();    // ¿puedes? revisa [Authorize], roles y policies-
+app.UseAuthorization();    // ¿puedes? revisa [Authorize], roles y policies
 
 app.MapControllers(); //conecta las rutas con os controllers
 

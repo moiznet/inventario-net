@@ -5,7 +5,7 @@ namespace Inventario.Api.Controllers;
 
 [ApiController]
 [Route("api/pruebas-auth")]
-public class PruebasAuthController() : ControllerBase
+public class PruebasAuthController : ControllerBase
 {
      
     [Authorize]
