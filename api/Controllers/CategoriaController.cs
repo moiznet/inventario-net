@@ -3,7 +3,9 @@ namespace Inventario.Api.Controllers;
 using Inventario.Api.Services;
 using Inventario.Api.Dtos;
 using Inventario.Api.Models;
+using Microsoft.AspNetCore.Authorization;
 
+[Authorize]
 [ApiController]
 [Route("api/[Controller]")]
 public class CategoriaController(ICategoriaService categoriaService, IProductoService productoService ): ControllerBase
@@ -38,6 +40,8 @@ public class CategoriaController(ICategoriaService categoriaService, IProductoSe
             return productos.Select(ProductoResponse.Desde).ToList();
 
     }
+
+    [Authorize(Policy = "GestionaProductos")]
     [HttpPost]
     public async Task<ActionResult> Crearcategoria(CrearCategoriaRequest request, CancellationToken ct){
 
@@ -48,6 +52,8 @@ public class CategoriaController(ICategoriaService categoriaService, IProductoSe
         return CreatedAtAction(nameof(GetCategoriaPorId), new { id = nuevaCategoria.Id }, CategoriaResponse.Desde(nuevaCategoria));    
 
     }
+    
+    [Authorize(Policy = "GestionaProductos")]
     [HttpPut("{id}")]
     public async Task<IActionResult> UpdateCategoria(int id, CrearCategoriaRequest request, CancellationToken ct )
     {
@@ -62,6 +68,8 @@ public class CategoriaController(ICategoriaService categoriaService, IProductoSe
 
     }
     
+
+    [Authorize(Policy = "GestionaProductos")]
     [HttpDelete("{id}")]
     public async Task<IActionResult> EliminarCategoria(int id, CancellationToken ct)
     {
