@@ -2,16 +2,18 @@ using Microsoft.AspNetCore.Mvc;
 using Inventario.Api.Models;
 using Inventario.Api.Dtos;
 using Inventario.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Inventario.Api.Controllers;
 
+[Authorize]                                              // 👈 todo exige sesión
 [ApiController]
 [Route("api/[controller]")]
 public class ProductosController( IProductoService productoService, ICategoriaService categoriaService ) : ControllerBase
 {
     
 
-    [HttpGet]
+    [HttpGet]                                       // Admin y Vendedor
     public async Task<IEnumerable<ProductoResponse>> GetAll(CancellationToken ct)
     {
         var productos = await productoService.ObtenerTodosAsync(ct);
@@ -27,7 +29,7 @@ public class ProductosController( IProductoService productoService, ICategoriaSe
         return ProductoResponse.Desde(producto);
     }
 
-
+    [Authorize(Policy = "GestionaProductos")]            // 👈 solo Admin
     [HttpPost]
     public async Task<ActionResult<ProductoResponse>> CreateProducto(CrearProductoRequest request, CancellationToken ct)
     {
@@ -47,7 +49,7 @@ public class ProductosController( IProductoService productoService, ICategoriaSe
         var productos = await productoService.ObtenerPorNombreAsync(nombre, ct);
         return productos.Select(p => ProductoResponse.Desde(p)).ToList();
     }
-
+    [Authorize(Policy = "GestionaProductos")]
     [HttpDelete("{id}")]
     public  async Task<ActionResult>  DeleteProducto(int id, CancellationToken ct)
     {
@@ -57,6 +59,7 @@ public class ProductosController( IProductoService productoService, ICategoriaSe
         return NoContent();
     }
 
+    [Authorize(Policy = "GestionaProductos")]
     [HttpPost("{id}/descontar-stock")]
     public async Task<ActionResult<ProductoResponse>> DescontarStock(int id, DescontarStockRequest request, CancellationToken ct)
     {

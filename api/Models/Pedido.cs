@@ -9,14 +9,18 @@ public class Pedido
 
     public Cliente? Cliente { get; private set; }
     public List<DetallePedido> Detalles { get; private set; } = [];
+    public int VendedorId { get; private set; }
+    public Usuario? Vendedor { get; private set; }
 
     public decimal Total => Detalles.Sum(d => d.Subtotal);   // siempre calculado en el servidor
 
-    public Pedido(int clienteId)
+    public Pedido(int clienteId,int vendedorId)
     {
         ClienteId = clienteId;
+        VendedorId = vendedorId;
         Fecha = DateTime.UtcNow;
         Estado = EstadoPedido.Pendiente;
+        
     }
 
     public void AgregarLinea(Producto producto, int cantidad)

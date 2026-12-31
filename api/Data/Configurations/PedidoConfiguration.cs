@@ -24,6 +24,11 @@ public class PedidoConfiguration : IEntityTypeConfiguration<Pedido>
                .HasForeignKey(d => d.PedidoId)
                .OnDelete(DeleteBehavior.Cascade);    // si se borra el pedido, se borran sus líneas
 
+       builder.HasOne(p => p.Vendedor)
+              .WithMany()                          // Usuario no necesita una lista de pedidos
+              .HasForeignKey(p => p.VendedorId)
+              .OnDelete(DeleteBehavior.Restrict);  // no se borra un usuario con pedidos
+
         builder.Ignore(p => p.Total);
     }
 }

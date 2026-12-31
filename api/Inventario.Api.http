@@ -1,514 +1,75 @@
 @baseUrl = http://localhost:5285
 @productos = {{baseUrl}}/api/productos
 @categorias = {{baseUrl}}/api/categoria
+@pedidos = {{baseUrl}}/api/pedidos
 
-# Ahora los datos viven en SQL Server (InventarioApiDb): NO se borran al reiniciar la API.
+# Deben coincidir con tus user-secrets (AdminInicial:Email y AdminInicial:Password)
+@adminEmail = admin@inventario.com
+@adminPassword = 123456
+
+# Los datos viven en SQL Server (InventarioApiDb): NO se borran al reiniciar la API.
 #   Categorías iniciales (HasData): 1 Periféricos · 2 Pantallas · 3 Audio
-# Para que el archivo se pueda correr varias veces, la categoría y el producto de prueba
-# se crean con {{$timestamp}} en el nombre, y sus Ids se toman de la respuesta (# @name).
-# Corre las peticiones EN ORDEN, de arriba hacia abajo: algunas dependen de las anteriores.
-# Las marcadas con ⚠️ fallan con el código actual: deben pasar cuando corrijas lo de la revisión.
+#   Clientes iniciales (HasData):   1 Ana Gómez · 2 Carlos Ruiz
+# Lo que se crea lleva {{$timestamp}} en el nombre, y los Ids se toman de la respuesta (# @name),
+# así el archivo se puede correr muchas veces.
+#
+# ⚠️ CORRE LAS PETICIONES EN ORDEN, de arriba hacia abajo.
+#    Primero la sección AUTH: los logins guardan los tokens que usan todas las demás.
+#
+# Permisos:
+#   Ver productos y categorías        → cualquier usuario con sesión
+#   Crear/editar/eliminar/descontar   → solo Admin       (policy GestionaProductos)
+#   Crear y ver pedidos               → Admin o Vendedor (policy CreaPedidos)
+#   Ver un pedido                     → el vendedor que lo creó, o un Admin
 
 
 ###############################################################
-# CATEGORÍAS: CONSULTAR
+# AUTH: registro y login  (CORRER PRIMERO)
 ###############################################################
 
-### Listar todas → 200 (al menos Periféricos, Pantallas y Audio)
-GET {{categorias}}
-
-### Obtener por Id (existe) → 200
-GET {{categorias}}/1
-
-### Obtener por Id (no existe) → 404
-GET {{categorias}}/99999
-
-### Productos de una categoría → 200
-GET {{categorias}}/1/productos
-
-### ⚠️ Productos de una categoría que no existe → 404 (hoy responde 200 con [])
-GET {{categorias}}/99999/productos
-
-
-###############################################################
-# CATEGORÍAS: CREAR
-###############################################################
-
-### Crear categoría → 201 + header Location (su Id se guarda para las siguientes)
-# @name crearCategoria
-POST {{categorias}}
-Content-Type: application/json
-
-{
-  "nombre": "Pruebas {{$timestamp}}"
-}
-
-### La categoría recién creada → 200
-GET {{categorias}}/{{crearCategoria.response.body.$.id}}
-
-### Productos de la categoría nueva, todavía vacía → 200 con []
-GET {{categorias}}/{{crearCategoria.response.body.$.id}}/productos
-
-### Nombre repetido (ya existe por el HasData) → 400
-POST {{categorias}}
-Content-Type: application/json
-
-{
-  "nombre": "Pantallas"
-}
-
-### Nombre repetido con otras mayúsculas → 400 (SQL Server compara sin importar mayúsculas)
-POST {{categorias}}
-Content-Type: application/json
-
-{
-  "nombre": "pantallas"
-}
-
-### Nombre vacío → 400 (validación del DTO)
-POST {{categorias}}
-Content-Type: application/json
-
-{
-  "nombre": ""
-}
-
-### Nombre de 1 letra → 400 (StringLength mínimo 2)
-POST {{categorias}}
-Content-Type: application/json
-
-{
-  "nombre": "A"
-}
-
-
-###############################################################
-# CATEGORÍAS: RENOMBRAR
-###############################################################
-
-### Renombrar la categoría nueva → 204
-PUT {{categorias}}/{{crearCategoria.response.body.$.id}}
-Content-Type: application/json
-
-{
-  "nombre": "Renombrada {{$timestamp}}"
-}
-
-### Verificar el nuevo nombre → 200
-GET {{categorias}}/{{crearCategoria.response.body.$.id}}
-
-### Renombrar una que no existe → 404
-PUT {{categorias}}/99999
-Content-Type: application/json
-
-{
-  "nombre": "No existe"
-}
-
-### Renombrar con nombre vacío → 400 (validación del DTO)
-PUT {{categorias}}/{{crearCategoria.response.body.$.id}}
-Content-Type: application/json
-
-{
-  "nombre": ""
-}
-
-### ⚠️ Renombrar con un nombre que ya usa OTRA categoría → 409 (hoy: 500 por el índice único)
-PUT {{categorias}}/{{crearCategoria.response.body.$.id}}
-Content-Type: application/json
-
-{
-  "nombre": "Pantallas"
-}
-
-
-###############################################################
-# PRODUCTOS: CREAR
-###############################################################
-
-### Crear producto en la categoría nueva → 201 (su Id se guarda para las siguientes)
-# @name crearProducto
-POST {{productos}}
-Content-Type: application/json
-
-{
-  "nombre": "Producto prueba {{$timestamp}}",
-  "precio": 80000,
-  "stock": 5,
-  "categoria": {{crearCategoria.response.body.$.id}}
-}
-
-### Ahora la categoría nueva tiene 1 producto → 200
-GET {{categorias}}/{{crearCategoria.response.body.$.id}}/productos
-
-### Crear con el precio mínimo permitido (0,01) → 201
-POST {{productos}}
-Content-Type: application/json
-
-{
-  "nombre": "Sticker {{$timestamp}}",
-  "precio": 0.01,
-  "stock": 100,
-  "categoria": 2
-}
-
-### Categoría que no existe → 400
-POST {{productos}}
-Content-Type: application/json
-
-{
-  "nombre": "Huérfano",
-  "precio": 5000,
-  "stock": 1,
-  "categoria": 99999
-}
-
-### Categoría en 0 → 400 (Range del DTO)
-POST {{productos}}
-Content-Type: application/json
-
-{
-  "nombre": "Sin categoría",
-  "precio": 5000,
-  "stock": 1,
-  "categoria": 0
-}
-
-
-###############################################################
-# PRODUCTOS: CONSULTAR Y BUSCAR
-###############################################################
-
-### Listar todos → 200
-GET {{productos}}
-
-### El producto recién creado → 200
-GET {{productos}}/{{crearProducto.response.body.$.id}}
-
-### Obtener por Id (no existe) → 404
-GET {{productos}}/99999
-
-### Buscar por nombre, sin importar mayúsculas → 200 (incluye los "Producto prueba")
-GET {{productos}}/buscar?nombre=PRUEBA
-
-### Buscar sin coincidencias → 200 con []
-GET {{productos}}/buscar?nombre=impresora-que-no-existe
-
-### Buscar sin el parámetro nombre → 400
-GET {{productos}}/buscar
-
-### Stock bajo (umbral del appsettings) → 200
-GET {{productos}}/stock-bajo
-
-
-###############################################################
-# PRODUCTOS: VALIDACIONES (DataAnnotations → 400 automático)
-###############################################################
-
-### Precio negativo → 400
-POST {{productos}}
-Content-Type: application/json
-
-{
-  "nombre": "Producto malo",
-  "precio": -100,
-  "stock": 1,
-  "categoria": 1
-}
-
-### Precio en cero → 400
-POST {{productos}}
-Content-Type: application/json
-
-{
-  "nombre": "Gratis",
-  "precio": 0,
-  "stock": 1,
-  "categoria": 1
-}
-
-### Nombre vacío → 400
-POST {{productos}}
-Content-Type: application/json
-
-{
-  "nombre": "",
-  "precio": 5000,
-  "stock": 1,
-  "categoria": 1
-}
-
-### Varios errores a la vez → 400 con un error por campo
-POST {{productos}}
-Content-Type: application/json
-
-{
-  "nombre": "",
-  "precio": -1,
-  "stock": -1,
-  "categoria": 0
-}
-
-
-###############################################################
-# PRODUCTOS: DESCONTAR STOCK (ahora se guarda en la base)
-###############################################################
-
-### Descontar 2 → 200, stock 5 → 3
-POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
-Content-Type: application/json
-
-{
-  "cantidad": 2
-}
-
-### Verificar que el cambio quedó en la base → 200 con stock 3
-GET {{productos}}/{{crearProducto.response.body.$.id}}
-
-### Descontar más de lo que hay → 409 (GlobalExceptionHandler)
-POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
-Content-Type: application/json
-
-{
-  "cantidad": 10
-}
-
-### Descontar todo el stock → 200 con tieneStock en false (y LogWarning en la terminal)
-POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
-Content-Type: application/json
-
-{
-  "cantidad": 3
-}
-
-### Cantidad en cero → 400 (validación del DTO)
-POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
-Content-Type: application/json
-
-{
-  "cantidad": 0
-}
-
-### Producto que no existe → 404
-POST {{productos}}/99999/descontar-stock
-Content-Type: application/json
-
-{
-  "cantidad": 1
-}
-
-
-###############################################################
-# ELIMINAR (al final, porque borra datos)
-###############################################################
-
-### Eliminar una categoría con productos → 409
-DELETE {{categorias}}/{{crearCategoria.response.body.$.id}}
-
-### Eliminar el producto de prueba → 204
-DELETE {{productos}}/{{crearProducto.response.body.$.id}}
-
-### Eliminar el mismo producto otra vez → 404
-DELETE {{productos}}/{{crearProducto.response.body.$.id}}
-
-### ⚠️ Eliminar la categoría, ahora vacía → 204 (hoy responde 409)
-DELETE {{categorias}}/{{crearCategoria.response.body.$.id}}
-
-### ⚠️ Eliminar la misma categoría otra vez → 404 (hoy responde 409)
-DELETE {{categorias}}/{{crearCategoria.response.body.$.id}}
-
-### Estados del change tracker
-GET {{baseUrl}}/api/pruebas-ef/estados/2
-
-### Transacción que funciona → 200
-POST {{baseUrl}}/api/pruebas-ef/transaccion?fallar=false
-
-### Transacción que falla → error, y la categoría NO queda
-POST {{baseUrl}}/api/pruebas-ef/transaccion?fallar=true
-
-### Dos vendedores al mismo tiempo: sin RowVersion → 200 (pero mira el stock); con RowVersion → 409
-POST {{baseUrl}}/api/pruebas-ef/concurrencia/2
-
-### Reporte con LINQ
-GET {{baseUrl}}/api/pruebas-ef/reporte/linq?minimo=1
-
-### Reporte con SQL crudo en EF Core
-GET {{baseUrl}}/api/pruebas-ef/reporte/sql?minimo=1
-
-### Reporte con Dapper
-GET {{baseUrl}}/api/pruebas-ef/reporte/dapper?minimo=1
-
-
-###############################################################
-# PEDIDOS
-###############################################################
-
-### Producto A para pedidos (stock 10)
-# @name productoA
-POST {{productos}}
-Content-Type: application/json
-
-{ "nombre": "Pedido-A {{$timestamp}}", "precio": 50000, "stock": 10, "categoria": 1 }
-
-### Producto B para pedidos (stock 3)
-# @name productoB
-POST {{productos}}
-Content-Type: application/json
-
-{ "nombre": "Pedido-B {{$timestamp}}", "precio": 120000, "stock": 3, "categoria": 1 }
-
-### Crear pedido: 2 de A + 1 de B → 201, total 220.000
-# @name crearPedido
-POST {{baseUrl}}/api/pedidos
-Content-Type: application/json
-
-{
-  "clienteId": 1,
-  "lineas": [
-    { "productoId": {{productoA.response.body.$.id}}, "cantidad": 2 },
-    { "productoId": {{productoB.response.body.$.id}}, "cantidad": 1 }
-  ]
-}
-
-### Ver el pedido → 200, con cliente, líneas y total
-GET {{baseUrl}}/api/pedidos/{{crearPedido.response.body.$.id}}
-
-### El stock bajó: A quedó en 8
-GET {{productos}}/{{productoA.response.body.$.id}}
-
-### ⭐ ATOMICIDAD: 1 de A (sí hay) + 50 de B (no hay) → 409
-POST {{baseUrl}}/api/pedidos
-Content-Type: application/json
-
-{
-  "clienteId": 1,
-  "lineas": [
-    { "productoId": {{productoA.response.body.$.id}}, "cantidad": 1 },
-    { "productoId": {{productoB.response.body.$.id}}, "cantidad": 50 }
-  ]
-}
-
-### ⭐ ¿Y el stock de A? Debe SEGUIR en 8
-GET {{productos}}/{{productoA.response.body.$.id}}
-
-### Cliente que no existe → 400
-POST {{baseUrl}}/api/pedidos
-Content-Type: application/json
-
-{ "clienteId": 99999, "lineas": [ { "productoId": {{productoA.response.body.$.id}}, "cantidad": 1 } ] }
-
-### Producto que no existe → 400
-POST {{baseUrl}}/api/pedidos
-Content-Type: application/json
-
-{ "clienteId": 1, "lineas": [ { "productoId": 99999, "cantidad": 1 } ] }
-
-### Sin líneas → 400 (validación del DTO)
-POST {{baseUrl}}/api/pedidos
-Content-Type: application/json
-
-{ "clienteId": 1, "lineas": [] }
-
-### Cantidad en 0 en una línea → 400 (validación del DTO)
-POST {{baseUrl}}/api/pedidos
-Content-Type: application/json
-
-{ "clienteId": 1, "lineas": [ { "productoId": {{productoA.response.body.$.id}}, "cantidad": 0 } ] }
-
-### Intentar mandar un precio → se IGNORA: el pedido usa el precio de la base
-POST {{baseUrl}}/api/pedidos
-Content-Type: application/json
-
-{ "clienteId": 2, "lineas": [ { "productoId": {{productoA.response.body.$.id}}, "cantidad": 1, "precio": 1 } ] }
-
-### Pedido que no existe → 404
-GET {{baseUrl}}/api/pedidos/99999
-
-
-###############################################################
-# AUTH (pruebas)
-###############################################################
-
-### Pedir un token de Vendedor
-# @name tokenVendedor
-POST {{baseUrl}}/api/pruebas-auth/token?rol=Vendedor
-
-### Sin token → 401
-GET {{baseUrl}}/api/pruebas-auth/yo
-
-### Con token → 200 y los claims
-GET {{baseUrl}}/api/pruebas-auth/yo
-Authorization: Bearer {{tokenVendedor.response.body.$.token}}
-
-### Token alterado (pega el token y cambia UNA letra del payload) → 401
-GET {{baseUrl}}/api/pruebas-auth/yo
-Authorization: Bearer eyJhbGciOfJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJpbnZlbnRhcmlvLWFuZ3VsYXIiLCJpc3MiOiJpbnZlbnRhcmlvLWFwaSIsImV4cCI6MTc5NzgzMTkzNiwic3ViIjoiNyIsImVtYWlsIjoiYW5hQGNvcnJlby5jb20iLCJyb2xlIjoiVmVuZGVkb3IiLCJqdGkiOiI3YWFjNmQ3Yi1iZDYyLTRkMjctOGRmMS03NTViMDNlODg5N2QiLCJpYXQiOjE3OTc4MzAxMzYsIm5iZiI6MTc5NzgzMDEzNn0._E74BBo44zcLmJnaDSfWaeYIlKJjhOiJzQPrQLZ58Uc
-
-
-### Token de Admin
-# @name tokenAdmin
-POST {{baseUrl}}/api/pruebas-auth/token?rol=Admin
-
-### Token de un rol sin permisos
-# @name tokenBodega
-POST {{baseUrl}}/api/pruebas-auth/token?rol=Bodega
-
-### solo-admin SIN token → 401
-GET {{baseUrl}}/api/pruebas-auth/solo-admin
-
-### solo-admin con Vendedor → 403
-GET {{baseUrl}}/api/pruebas-auth/solo-admin
-Authorization: Bearer {{tokenVendedor.response.body.$.token}}
-
-### solo-admin con Admin → 200
-GET {{baseUrl}}/api/pruebas-auth/solo-admin
-Authorization: Bearer {{tokenAdmin.response.body.$.token}}
-
-### crea-pedidos con Vendedor → 200
-GET {{baseUrl}}/api/pruebas-auth/crea-pedidos
-Authorization: Bearer {{tokenVendedor.response.body.$.token}}
-
-### crea-pedidos con Bodega → 403
-GET {{baseUrl}}/api/pruebas-auth/crea-pedidos
-Authorization: Bearer {{tokenBodega.response.body.$.token}}
-
-
-###############################################################
-# CORS
-###############################################################
-
-### Preflight desde Angular → 204 con Access-Control-Allow-Origin
-OPTIONS {{baseUrl}}/api/pedidos
-Origin: http://localhost:4200
-Access-Control-Request-Method: POST
-Access-Control-Request-Headers: authorization, content-type
-
-### Preflight desde un origen NO permitido → sin headers de CORS
-OPTIONS {{baseUrl}}/api/pedidos
-Origin: https://pagina-mala.com
-Access-Control-Request-Method: POST
-Access-Control-Request-Headers: authorization, content-type
-
-### GET normal con Origin → la respuesta trae Access-Control-Allow-Origin
-GET {{productos}}
-Origin: http://localhost:4200
-
-
-###############################################################
-# AUTH: registro y login
-###############################################################
-
-### Registrar un vendedor → 201, rol Vendedor
-POST {{baseUrl}}/api/auth/registro
-Content-Type: application/json
-
-{ "email": "vendedor{{$timestamp}}@correo.com", "password": "clave-segura-123" }
-
-### Registrar un vendedor fijo (la 2ª vez → 409)
+### Registrar el vendedor fijo → 201 la 1ª vez; 409 las siguientes (no importa: ya existe)
 POST {{baseUrl}}/api/auth/registro
 Content-Type: application/json
 
 { "email": "vendedor@correo.com", "password": "clave-segura-123" }
+
+### Registrar un segundo vendedor fijo (para la prueba de IDOR) → 201 la 1ª vez; 409 después
+POST {{baseUrl}}/api/auth/registro
+Content-Type: application/json
+
+{ "email": "vendedor2@correo.com", "password": "clave-segura-123" }
+
+### Login admin (el que se crea al arrancar desde user-secrets) → 200 con token
+# @name loginAdmin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{adminEmail}}", "password": "{{adminPassword}}" }
+
+### Login vendedor, con MAYÚSCULAS y un espacio al final → 200 (Normalizar)
+# @name loginVendedor
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "VENDEDOR@correo.com ", "password": "clave-segura-123" }
+
+### Login del segundo vendedor → 200
+# @name loginVendedor2
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "vendedor2@correo.com", "password": "clave-segura-123" }
+
+
+###############################################################
+# AUTH: validaciones del registro y del login
+###############################################################
+
+### Registrar un vendedor nuevo → 201, rol Vendedor
+POST {{baseUrl}}/api/auth/registro
+Content-Type: application/json
+
+{ "email": "vendedor{{$timestamp}}@correo.com", "password": "clave-segura-123" }
 
 ### Intentar registrarse como Admin → se IGNORA el rol: sale Vendedor
 POST {{baseUrl}}/api/auth/registro
@@ -522,19 +83,11 @@ Content-Type: application/json
 
 { "email": "corta@correo.com", "password": "123" }
 
-### Login vendedor → 200 con token
-# @name loginVendedor
-POST {{baseUrl}}/api/auth/login
+### Email inválido → 400
+POST {{baseUrl}}/api/auth/registro
 Content-Type: application/json
 
-{ "email": "VENDEDOR@correo.com ", "password": "clave-segura-123" }
-
-### Login admin (el de user-secrets) → 200 con token
-# @name loginAdmin
-POST {{baseUrl}}/api/auth/login
-Content-Type: application/json
-
-{ "email": "admin@inventario.com", "password": "123456" }
+{ "email": "esto-no-es-un-email", "password": "clave-segura-123" }
 
 ### Contraseña incorrecta → 401
 POST {{baseUrl}}/api/auth/login
@@ -542,15 +95,31 @@ Content-Type: application/json
 
 { "email": "vendedor@correo.com", "password": "otra-clave" }
 
-### Email que no existe → 401 (el MISMO mensaje)
+### Email que no existe → 401 (el MISMO mensaje: evita la enumeración de usuarios)
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
 { "email": "nadie@correo.com", "password": "clave-segura-123" }
 
-### Con el token real del vendedor: /yo → sus claims
+
+###############################################################
+# AUTH: el token por dentro
+###############################################################
+
+### /yo sin token → 401
+GET {{baseUrl}}/api/pruebas-auth/yo
+
+### /yo con el vendedor → 200 y sus claims (sub, email, role, jti, exp...)
 GET {{baseUrl}}/api/pruebas-auth/yo
 Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### /yo con el admin → 200, esAdmin = true
+GET {{baseUrl}}/api/pruebas-auth/yo
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### Token alterado → 401 (copia el token del vendedor, cambia UNA letra del payload y pégalo aquí)
+GET {{baseUrl}}/api/pruebas-auth/yo
+Authorization: Bearer PEGA-AQUI-EL-TOKEN-MODIFICADO
 
 ### solo-admin con el vendedor → 403
 GET {{baseUrl}}/api/pruebas-auth/solo-admin
@@ -559,3 +128,506 @@ Authorization: Bearer {{loginVendedor.response.body.$.token}}
 ### solo-admin con el admin → 200
 GET {{baseUrl}}/api/pruebas-auth/solo-admin
 Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### crea-pedidos con el vendedor → 200
+GET {{baseUrl}}/api/pruebas-auth/crea-pedidos
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+
+###############################################################
+# PERMISOS: 401 vs 403
+###############################################################
+
+### Ver productos SIN token → 401
+GET {{productos}}
+
+### Ver productos con el vendedor → 200
+GET {{productos}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Crear producto con el vendedor → 403
+POST {{productos}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Hackeado {{$timestamp}}", "precio": 1, "stock": 1, "categoria": 1 }
+
+### Crear categoría con el vendedor → 403
+POST {{categorias}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Hackeada {{$timestamp}}" }
+
+
+###############################################################
+# CATEGORÍAS: CONSULTAR  (cualquier usuario con sesión)
+###############################################################
+
+### Listar todas → 200 (al menos Periféricos, Pantallas y Audio)
+GET {{categorias}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Obtener por Id (existe) → 200
+GET {{categorias}}/1
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Obtener por Id (no existe) → 404
+GET {{categorias}}/99999
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Productos de una categoría → 200
+GET {{categorias}}/1/productos
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Productos de una categoría que no existe → 404
+GET {{categorias}}/99999/productos
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+
+###############################################################
+# CATEGORÍAS: CREAR  (solo Admin)
+###############################################################
+
+### Crear categoría → 201 + header Location (su Id se guarda para las siguientes)
+# @name crearCategoria
+POST {{categorias}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Pruebas {{$timestamp}}" }
+
+### La categoría recién creada → 200
+GET {{categorias}}/{{crearCategoria.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### Productos de la categoría nueva, todavía vacía → 200 con []
+GET {{categorias}}/{{crearCategoria.response.body.$.id}}/productos
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### Nombre repetido (ya existe por el HasData) → 400
+POST {{categorias}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Pantallas" }
+
+### Nombre repetido con otras mayúsculas → 400 (SQL Server compara sin importar mayúsculas)
+POST {{categorias}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "pantallas" }
+
+### Nombre vacío → 400 (validación del DTO)
+POST {{categorias}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "" }
+
+### Nombre de 1 letra → 400 (StringLength mínimo 2)
+POST {{categorias}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "A" }
+
+
+###############################################################
+# CATEGORÍAS: RENOMBRAR  (solo Admin)
+###############################################################
+
+### Renombrar la categoría nueva → 204
+PUT {{categorias}}/{{crearCategoria.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Renombrada {{$timestamp}}" }
+
+### Verificar el nuevo nombre → 200
+GET {{categorias}}/{{crearCategoria.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### Renombrar una que no existe → 404
+PUT {{categorias}}/99999
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "No existe" }
+
+### Renombrar con nombre vacío → 400 (validación del DTO)
+PUT {{categorias}}/{{crearCategoria.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "" }
+
+### Renombrar con un nombre que ya usa OTRA categoría → 409
+PUT {{categorias}}/{{crearCategoria.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Pantallas" }
+
+
+###############################################################
+# PRODUCTOS: CREAR  (solo Admin)
+###############################################################
+
+### Crear producto en la categoría nueva → 201 (su Id se guarda para las siguientes)
+# @name crearProducto
+POST {{productos}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "nombre": "Producto prueba {{$timestamp}}",
+  "precio": 80000,
+  "stock": 5,
+  "categoria": {{crearCategoria.response.body.$.id}}
+}
+
+### Ahora la categoría nueva tiene 1 producto → 200
+GET {{categorias}}/{{crearCategoria.response.body.$.id}}/productos
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### Crear con el precio mínimo permitido (0,01) → 201
+POST {{productos}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Sticker {{$timestamp}}", "precio": 0.01, "stock": 100, "categoria": 2 }
+
+### Categoría que no existe → 400
+POST {{productos}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Huérfano", "precio": 5000, "stock": 1, "categoria": 99999 }
+
+### Categoría en 0 → 400 (Range del DTO)
+POST {{productos}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Sin categoría", "precio": 5000, "stock": 1, "categoria": 0 }
+
+
+###############################################################
+# PRODUCTOS: CONSULTAR Y BUSCAR  (cualquier usuario con sesión)
+###############################################################
+
+### Listar todos → 200
+GET {{productos}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### El producto recién creado → 200
+GET {{productos}}/{{crearProducto.response.body.$.id}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Obtener por Id (no existe) → 404
+GET {{productos}}/99999
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Buscar por nombre, sin importar mayúsculas → 200 (incluye los "Producto prueba")
+GET {{productos}}/buscar?nombre=PRUEBA
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Buscar sin coincidencias → 200 con []
+GET {{productos}}/buscar?nombre=impresora-que-no-existe
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Buscar sin el parámetro nombre → 400
+GET {{productos}}/buscar
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Stock bajo (umbral del appsettings) → 200
+GET {{productos}}/stock-bajo
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+
+###############################################################
+# PRODUCTOS: VALIDACIONES (DataAnnotations → 400 automático)
+###############################################################
+
+### Precio negativo → 400
+POST {{productos}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Producto malo", "precio": -100, "stock": 1, "categoria": 1 }
+
+### Precio en cero → 400
+POST {{productos}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Gratis", "precio": 0, "stock": 1, "categoria": 1 }
+
+### Nombre vacío → 400
+POST {{productos}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "", "precio": 5000, "stock": 1, "categoria": 1 }
+
+### Varios errores a la vez → 400 con un error por campo
+POST {{productos}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "", "precio": -1, "stock": -1, "categoria": 0 }
+
+
+###############################################################
+# PRODUCTOS: DESCONTAR STOCK  (solo Admin)
+###############################################################
+
+### Descontar 2 → 200, stock 5 → 3
+POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "cantidad": 2 }
+
+### Verificar que el cambio quedó en la base → 200 con stock 3
+GET {{productos}}/{{crearProducto.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### Descontar con el vendedor → 403 (el vendedor descuenta stock solo a través de un pedido)
+POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+Content-Type: application/json
+
+{ "cantidad": 1 }
+
+### Descontar más de lo que hay → 409 (GlobalExceptionHandler)
+POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "cantidad": 10 }
+
+### Descontar todo el stock → 200 con tieneStock en false (y LogWarning en la terminal)
+POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "cantidad": 3 }
+
+### Cantidad en cero → 400 (validación del DTO)
+POST {{productos}}/{{crearProducto.response.body.$.id}}/descontar-stock
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "cantidad": 0 }
+
+### Producto que no existe → 404
+POST {{productos}}/99999/descontar-stock
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "cantidad": 1 }
+
+
+###############################################################
+# ELIMINAR  (solo Admin; al final de productos, porque borra datos)
+###############################################################
+
+### Eliminar con el vendedor → 403
+DELETE {{productos}}/{{crearProducto.response.body.$.id}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Eliminar una categoría con productos → 409
+DELETE {{categorias}}/{{crearCategoria.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### Eliminar el producto de prueba → 204
+DELETE {{productos}}/{{crearProducto.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### Eliminar el mismo producto otra vez → 404
+DELETE {{productos}}/{{crearProducto.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### Eliminar la categoría, ahora vacía → 204
+DELETE {{categorias}}/{{crearCategoria.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### Eliminar la misma categoría otra vez → 404
+DELETE {{categorias}}/{{crearCategoria.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+
+###############################################################
+# PEDIDOS  (Admin o Vendedor)
+###############################################################
+
+### Producto A para pedidos, stock 10 (lo crea el admin)
+# @name productoA
+POST {{productos}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Pedido-A {{$timestamp}}", "precio": 50000, "stock": 10, "categoria": 1 }
+
+### Producto B para pedidos, stock 3 (lo crea el admin)
+# @name productoB
+POST {{productos}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Pedido-B {{$timestamp}}", "precio": 120000, "stock": 3, "categoria": 1 }
+
+### Crear pedido sin token → 401
+POST {{pedidos}}
+Content-Type: application/json
+
+{ "clienteId": 1, "lineas": [ { "productoId": {{productoA.response.body.$.id}}, "cantidad": 1 } ] }
+
+### El vendedor crea un pedido: 2 de A + 1 de B → 201, total 220.000, con SU vendedorId
+# @name crearPedido
+POST {{pedidos}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "clienteId": 1,
+  "lineas": [
+    { "productoId": {{productoA.response.body.$.id}}, "cantidad": 2 },
+    { "productoId": {{productoB.response.body.$.id}}, "cantidad": 1 }
+  ]
+}
+
+### El vendedor ve SU pedido → 200, con cliente, líneas y total
+GET {{pedidos}}/{{crearPedido.response.body.$.id}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### El admin ve cualquier pedido → 200
+GET {{pedidos}}/{{crearPedido.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+
+### ⭐ IDOR: OTRO vendedor intenta ver ese pedido → 403
+GET {{pedidos}}/{{crearPedido.response.body.$.id}}
+Authorization: Bearer {{loginVendedor2.response.body.$.token}}
+
+### El stock bajó: A quedó en 8
+GET {{productos}}/{{productoA.response.body.$.id}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### ⭐ ATOMICIDAD: 1 de A (sí hay) + 50 de B (no hay) → 409
+POST {{pedidos}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "clienteId": 1,
+  "lineas": [
+    { "productoId": {{productoA.response.body.$.id}}, "cantidad": 1 },
+    { "productoId": {{productoB.response.body.$.id}}, "cantidad": 50 }
+  ]
+}
+
+### ⭐ ¿Y el stock de A? Debe SEGUIR en 8
+GET {{productos}}/{{productoA.response.body.$.id}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### Intentar mandar otro vendedorId en el body → se IGNORA: queda el del token
+POST {{pedidos}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+Content-Type: application/json
+
+{ "clienteId": 1, "vendedorId": 1, "lineas": [ { "productoId": {{productoA.response.body.$.id}}, "cantidad": 1 } ] }
+
+### Intentar mandar un precio → se IGNORA: el pedido usa el precio de la base
+POST {{pedidos}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+Content-Type: application/json
+
+{ "clienteId": 2, "lineas": [ { "productoId": {{productoA.response.body.$.id}}, "cantidad": 1, "precio": 1 } ] }
+
+### Cliente que no existe → 400
+POST {{pedidos}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+Content-Type: application/json
+
+{ "clienteId": 99999, "lineas": [ { "productoId": {{productoA.response.body.$.id}}, "cantidad": 1 } ] }
+
+### Producto que no existe → 400
+POST {{pedidos}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+Content-Type: application/json
+
+{ "clienteId": 1, "lineas": [ { "productoId": 99999, "cantidad": 1 } ] }
+
+### Sin líneas → 400 (validación del DTO)
+POST {{pedidos}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+Content-Type: application/json
+
+{ "clienteId": 1, "lineas": [] }
+
+### Cantidad en 0 en una línea → 400 (validación del DTO)
+POST {{pedidos}}
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+Content-Type: application/json
+
+{ "clienteId": 1, "lineas": [ { "productoId": {{productoA.response.body.$.id}}, "cantidad": 0 } ] }
+
+### Pedido que no existe → 404
+GET {{pedidos}}/99999
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+
+###############################################################
+# CORS
+###############################################################
+
+### Preflight desde Angular → 204 con Access-Control-Allow-Origin
+OPTIONS {{pedidos}}
+Origin: http://localhost:4200
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: authorization, content-type
+
+### Preflight desde un origen NO permitido → sin headers de CORS
+OPTIONS {{pedidos}}
+Origin: https://pagina-mala.com
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: authorization, content-type
+
+### GET con Origin y token → 200, la respuesta trae Access-Control-Allow-Origin
+GET {{productos}}
+Origin: http://localhost:4200
+Authorization: Bearer {{loginVendedor.response.body.$.token}}
+
+### GET con Origin y SIN token → 401, pero TAMBIÉN trae Access-Control-Allow-Origin
+### (UseCors va antes de UseAuthentication: así Angular puede leer el 401)
+GET {{productos}}
+Origin: http://localhost:4200
+
+
+###############################################################
+# PRUEBAS EF (laboratorio del módulo 3, sin autenticación)
+###############################################################
+
+### Estados del change tracker
+GET {{baseUrl}}/api/pruebas-ef/estados/2
+
+### Transacción que funciona → 200
+POST {{baseUrl}}/api/pruebas-ef/transaccion?fallar=false
+
+### Transacción que falla → error, y la categoría NO queda
+POST {{baseUrl}}/api/pruebas-ef/transaccion?fallar=true
+
+### Dos vendedores al mismo tiempo: con RowVersion → 409
+POST {{baseUrl}}/api/pruebas-ef/concurrencia/2
+
+### Reporte con LINQ
+GET {{baseUrl}}/api/pruebas-ef/reporte/linq?minimo=1
+
+### Reporte con SQL crudo en EF Core
+GET {{baseUrl}}/api/pruebas-ef/reporte/sql?minimo=1
+
+### Reporte con Dapper
+GET {{baseUrl}}/api/pruebas-ef/reporte/dapper?minimo=1

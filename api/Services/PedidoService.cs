@@ -6,7 +6,7 @@ namespace Inventario.Api.Services;
 
 public class PedidoService(AppDbContext db, ILogger<PedidoService> logger) : IPedidoService
 {
-    public async Task<Pedido> CrearAsync(int clienteId, List<LineaPedidoRequest> lineas, CancellationToken ct = default)
+    public async Task<Pedido> CrearAsync(int vendedorId, int clienteId, List<LineaPedidoRequest> lineas, CancellationToken ct = default)
     {
         // 1. El cliente debe existir
         var cliente = await db.Clientes.FindAsync([clienteId], ct)
@@ -19,7 +19,7 @@ public class PedidoService(AppDbContext db, ILogger<PedidoService> logger) : IPe
             .ToDictionaryAsync(p => p.Id, ct);
 
         // 3. Armar el pedido: cada línea descuenta stock y congela el precio
-        var pedido = new Pedido(clienteId);
+        var pedido = new Pedido(clienteId, vendedorId);
         foreach (var linea in lineas)
         {
             if (!productos.TryGetValue(linea.ProductoId, out var producto))
